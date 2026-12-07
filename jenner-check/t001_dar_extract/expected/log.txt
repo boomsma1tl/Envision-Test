@@ -1,0 +1,649 @@
+1          /* cap input rows for the captured run */
+2          options obs=100;
+NOTE: Option OBS changed to 100.
+3
+4          /* stand-in for the IIS Oracle tables the script reads: a few made-up rows per table */
+5          libname iweb "%sysfunc(pathname(work))";
+NOTE: Library IWEB assigned path=/tmp/work/r_22022a7c162b4854b40c172a1f715177/work/b830afe2-f70a-410a-8eda-a965eb14814f.
+6
+7          data iweb.h33_patient_master;
+8            length asiis_pat_id 8 pat_first_name pat_middle_name pat_last_name mother_maiden $12 pat_gender $1
+9                   address_street1 address_city $20 address_state $2 address_zip $5 address_email $25 inactive_code $1;
+10           infile datalines dsd missover;
+11           input asiis_pat_id pat_first_name $ pat_middle_name $ pat_last_name $ mother_maiden $ pat_gender $
+12                 address_street1 $ address_city $ address_state $ address_zip $ pat_ethnicity_code address_email $ inactive_code $
+13                 birth_d :date9. reg_d :date9.;
+14           pat_birth_date = dhms(birth_d,0,0,0);
+15           registry_entry_stamp = dhms(reg_d,9,0,0);
+16           format pat_birth_date registry_entry_stamp datetime20.;
+17           drop birth_d reg_d;
+18           datalines;
+25         ;
+26         run;
+NOTE: DATA IWEB.H33_PATIENT_MASTER
+
+NOTE: Processing inline DATALINES (6 lines)
+
+NOTE: The data set IWEB.H33_PATIENT_MASTER has 6 observations and 15 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+27
+28         data iweb.h33_phone_reserve;
+29           infile datalines dsd missover;
+30           input asiis_pat_id_ptr phone_number :$12.;
+31           datalines;
+35         ;
+36         run;
+NOTE: DATA IWEB.H33_PHONE_RESERVE
+
+NOTE: Processing inline DATALINES (3 lines)
+
+NOTE: The data set IWEB.H33_PHONE_RESERVE has 3 observations and 2 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+37
+38         data iweb.h33_patient_race_master;
+39           infile datalines dsd missover;
+40           input asiis_pat_id_ptr pat_race :$2.;
+41           datalines;
+48         ;
+49         run;
+NOTE: DATA IWEB.H33_PATIENT_RACE_MASTER
+
+NOTE: Processing inline DATALINES (6 lines)
+
+NOTE: The data set IWEB.H33_PATIENT_RACE_MASTER has 6 observations and 2 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+50
+51         data iweb.h33_vaccination_master;
+52           length vaccinator $10 historical $1 anatomical_route anatomical_site $15 vfc_eligible $2;
+53           infile datalines dsd missover;
+54           input asiis_pat_id_ptr last_irms_sys_id_to_update :$4. last_irms_fac_id_to_update :$4. vaccinator $ asiis_vacc_code :$4.
+55                 manu_code :$4. lot_num :$6. historical $ anatomical_route $ anatomical_site $ cc_volume vfc_eligible $ funding_source_id
+56                 vd :date9. ins :date9. deletion_date;
+57           vacc_date = dhms(vd,8,0,0);
+58           insert_stamp = dhms(ins,8,0,0);
+59           format vacc_date insert_stamp datetime20. deletion_date datetime20.;
+60           drop vd ins;
+61           datalines;
+68         ;
+69         run;
+NOTE: DATA IWEB.H33_VACCINATION_MASTER
+
+NOTE: Processing inline DATALINES (6 lines)
+
+NOTE: The data set IWEB.H33_VACCINATION_MASTER has 6 observations and 16 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+70
+71         data iweb.h33_asiis_vacc_code;
+72           infile datalines dsd missover;
+73           input asiis_vacc_code :$4. best_cdc_code :$3.;
+74           datalines;
+79         ;
+80         run;
+NOTE: DATA IWEB.H33_ASIIS_VACC_CODE
+
+NOTE: Processing inline DATALINES (4 lines)
+
+NOTE: The data set IWEB.H33_ASIIS_VACC_CODE has 4 observations and 2 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+81
+82         data iweb.h33_eligibility_categories;
+83           infile datalines dsd missover;
+84           input internal_code :$2. hl7_code :$4.;
+85           datalines;
+89         ;
+90         run;
+NOTE: DATA IWEB.H33_ELIGIBILITY_CATEGORIES
+
+NOTE: Processing inline DATALINES (3 lines)
+
+NOTE: The data set IWEB.H33_ELIGIBILITY_CATEGORIES has 3 observations and 2 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+91
+92         data iweb.h33_vaccine_funding_source;
+93           infile datalines dsd missover;
+94           input funding_source_id hl7_code :$4.;
+95           datalines;
+98         ;
+99         run;
+NOTE: DATA IWEB.H33_VACCINE_FUNDING_SOURCE
+
+NOTE: Processing inline DATALINES (2 lines)
+
+NOTE: The data set IWEB.H33_VACCINE_FUNDING_SOURCE has 2 observations and 2 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+100
+101
+102        /* DAR FILE EXTRACTS */
+103
+104
+105        /* CONNECT TO IIS DATABASE TABLES VIA ORACLE LOGIN */
+106        /* IWEB is assigned in autoexec.sas (mock tables) */
+107
+108        /* NOTES:
+109
+110            VP - VALUE POPULATED
+111        	NP - NOT POPULATED
+112        	EX - CANNOT SEND
+113
+114          DATES: YYYY-MM-DD, USE YYMMDD10.	*/
+115
+116
+117        /*** 1. PATIENT INFORMATION - PULL FROM IWEB.H33_PATIENT_MASTER ***/
+118
+119        /* NOTES: MOTHER NAME SENT AS EX FOR TN; GUARDIAN TYPE FIELD NOT RELIABLE/CONSISTENT TO LIMIT TO "MOTHER"
+120
+121        		  FOR OTHER IIS': UPDATE STATE IN 'WHERE' STATEMENT BELOW (KEEP MISSING ADDRESS_STATE TOO)*/
+122
+123        PROC SQL;
+124        CREATE TABLE PAT_INFO AS
+125        SELECT
+126
+127        ASIIS_PAT_ID,
+128        PAT_FIRST_NAME,
+129        PAT_MIDDLE_NAME,
+130        PAT_LAST_NAME,
+131        MOTHER_MAIDEN,
+132        "[[EX]]" AS MO_FIRST_NAME,
+133        "[[EX]]" AS MO_MIDDLE_NAME,
+134        "[[EX]]" AS MO_LAST_NAME,
+135        DATEPART(PAT_BIRTH_DATE) AS PAT_BIRTH_DATE FORMAT YYMMDD10.,
+136        PAT_GENDER,
+137        ADDRESS_STREET1 AS PATIENT_ADDRESS1,
+138        ADDRESS_CITY AS PATIENT_CITY,
+139        ADDRESS_STATE AS PATIENT_STATE,
+140        "[[EX]]" AS PATIENT_CO,
+141        ADDRESS_ZIP AS PATIENT_ZIP,
+142        PAT_ETHNICITY_CODE,
+143        ADDRESS_EMAIL,
+144        "[[EX]]" AS PAT_LANGUAGE,
+145        "[[EX]]" AS ALIAS_FIRST_NAME,
+146        "[[EX]]" AS ALIAS_MIDDLE_NAME,
+147        "[[EX]]" AS ALIAS_LAST_NAME,
+148        "[[EX]]" AS RESP_FIRST_NAME,
+149        "[[EX]]" AS RESP_MIDDLE_NAME,
+150        "[[EX]]" AS RESP_LAST_NAME,
+151        "[[EX]]" AS RESP_RELATION,
+152        "[[EX]]" AS MULT_BIRTH_INDICATOR,
+153        "[[EX]]" AS BIRTH_ORDER,
+154        "[[EX]]" AS BIRTH_STATE,
+155        "[[EX]]" AS PROV_LEVEL_STATUS,
+156        "[[EX]]" AS JURS_LEVEL_STATUS,
+157        DATEPART(REGISTRY_ENTRY_STAMP) AS RECORD_CREATION_DATE FORMAT YYMMDD10.,
+158        "[[EX]]" AS RECORD_UPDATE_DATE
+159
+160        FROM  IWEB.H33_PATIENT_MASTER
+161
+162        WHERE '01JAN2019'D <= DATEPART(PAT_BIRTH_DATE) <= '31DEC2020'D AND ADDRESS_STATE IN ("TN" "") AND INACTIVE_CODE IN("I","","X");
+163
+164        QUIT;
+NOTE: PROC SQL 
+
+NOTE: Table WORK.PAT_INFO created, with 5 rows and 32 columns.
+NOTE: PROC SQL statement used.
+165
+166        /*** 2. PULL FIELDS OR MAPPED VALUES NOT FOUND IN PATIENT MASTER TABLE ***/
+167
+168        /* PHONE RESERVES -  */
+169
+170        PROC SQL;
+171        CREATE TABLE PAT_PHONE_RESERVE AS
+172        SELECT A.*, B.PHONE_NUMBER
+173        FROM PAT_INFO AS A
+174        LEFT JOIN IWEB.H33_PHONE_RESERVE AS B
+175        ON A.ASIIS_PAT_ID = B.ASIIS_PAT_ID_PTR
+176        ORDER BY A.ASIIS_PAT_ID;
+177        QUIT;
+NOTE: PROC SQL 
+
+NOTE: Table WORK.PAT_PHONE_RESERVE created, with 6 rows and 33 columns.
+NOTE: PROC SQL statement used.
+178
+179        PROC SORT DATA = PAT_PHONE_RESERVE OUT = PAT_PHONE_RESERVE_DEDUP NODUPKEY; BY ASIIS_PAT_ID; RUN;
+NOTE: PROC SORT data=WORK.PAT_PHONE_RESERVE
+
+NOTE: There were 6 observations read from the data set WORK.PAT_PHONE_RESERVE.
+NOTE: 1 observations with duplicate key values were deleted.
+NOTE: The data set WORK.PAT_PHONE_RESERVE_DEDUP has 5 observations and 33 variables.
+NOTE: PROC SORT statement used.
+180
+181        /* PATIENT RACE FROM PATIENT_RACE_MASTER */
+182
+183        PROC SQL;
+184        CREATE TABLE PAT_RACE_MASTER AS
+185        SELECT DISTINCT(A.ASIIS_PAT_ID), B.PAT_RACE
+186        FROM PAT_PHONE_RESERVE_DEDUP AS A
+187        LEFT JOIN IWEB.H33_PATIENT_RACE_MASTER AS B
+188        ON A.ASIIS_PAT_ID = B.ASIIS_PAT_ID_PTR;
+189        QUIT;
+NOTE: PROC SQL 
+
+NOTE: Table WORK.PAT_RACE_MASTER created, with 6 rows and 2 columns.
+NOTE: PROC SQL statement used.
+190
+191        /* TRANSPOSE TO CREATE ONE ROW PER PATIENT WITH A COLUMN FOR EACH INSTANCE OF RACE */
+192
+193        PROC TRANSPOSE DATA = PAT_RACE_MASTER OUT = PAT_RACE_MASTER_TRANS;
+194        BY ASIIS_PAT_ID;
+195        VAR PAT_RACE;
+196        RUN;
+NOTE: PROC TRANSPOSE data=WORK.PAT_RACE_MASTER
+
+NOTE: The data set WORK.PAT_RACE_MASTER_TRANS has 5 observations and 4 variables.
+197
+198        /* CONCAT ALL RACE FIELDS */
+199
+200        DATA PAT_RACE_EDIT (DROP = _NAME_ _LABEL_ COL:);
+201        SET PAT_RACE_MASTER_TRANS;
+202        PAT_RACE = CATX(",",OF COL:);
+203        RUN;
+NOTE: DATA WORK.PAT_RACE_EDIT
+
+WARNING: The variable _LABEL_ in the DROP, KEEP, or RENAME list has never been referenced.
+
+NOTE: There were 5 observations read from the data set WORK.PAT_RACE_MASTER_TRANS.
+NOTE: The data set WORK.PAT_RACE_EDIT has 5 observations and 2 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+204
+205        /* MERGE BACK INTO FULL PATIENT TABLE */
+206
+207        PROC SQL;
+208        CREATE TABLE PAT_INFO_RACE AS
+209        SELECT A.*, B.PAT_RACE
+210        FROM PAT_PHONE_RESERVE_DEDUP  AS A
+211        LEFT JOIN PAT_RACE_EDIT       AS B
+212        ON A.ASIIS_PAT_ID = B.ASIIS_PAT_ID;
+213        QUIT;
+NOTE: PROC SQL 
+
+NOTE: Table WORK.PAT_INFO_RACE created, with 5 rows and 34 columns.
+NOTE: PROC SQL statement used.
+214
+215
+216        /*** 3.ASSIGN VP / NP STATUS TO APPLICABLE FIELDS ***/
+217
+218        /* NOTES: CONSIDERING RACE AND ETHNICITY OF "UNK" AS NP FOR TN PROGRAM PURPOSES - "UNK" COULD BE CONSIDERED VP IF DESIRED
+219
+220        		  MAPPING FOR RACE CODES: DATA RACE_CODES; SET IWEB.H33_LOOKUP; WHERE LOOKUP_TYPE_CODE = "RACE"; RUN; (UNKNOWN = 9)
+221                  MAPPING FOR ETHNICITY CODES: DATA ETH_CODES; SET IWEB.H33_LOOKUP; WHERE LOOKUP_TYPE_CODE = "ETHNICITY"; RUN;  (UNKNOWN = 3) */
+222
+223
+224        DATA PAT_INFO_B (DROP = PAT_GENDER PAT_ETHNICITY_CODE);
+225        SET PAT_INFO_RACE;
+226
+227        IF PAT_FIRST_NAME NE "" THEN PAT_FIRST_NAME = "[[VP]]";
+228        IF PAT_FIRST_NAME = ""  THEN PAT_FIRST_NAME = "[[NP]]";
+229
+230        IF PAT_MIDDLE_NAME NE "" THEN PAT_MIDDLE_NAME = "[[VP]]";
+231        IF PAT_MIDDLE_NAME = ""  THEN PAT_MIDDLE_NAME = "[[NP]]";
+232
+233        IF PAT_LAST_NAME NE "" THEN PAT_LAST_NAME = "[[VP]]";
+234        IF PAT_LAST_NAME = ""  THEN PAT_LAST_NAME = "[[NP]]";
+235
+236        IF MOTHER_MAIDEN NE "" THEN MOTHER_MAIDEN = "[[VP]]";
+237        IF MOTHER_MAIDEN = ""  THEN MOTHER_MAIDEN = "[[NP]]";
+238
+239        IF PAT_GENDER NE "" THEN GENDER = "[[VP]]";
+240        IF PAT_GENDER = ""  THEN GENDER = "[[NP]]";
+241
+242        IF PATIENT_ADDRESS1 NE "" THEN PATIENT_ADDRESS1 = "[[VP]]";
+243        IF PATIENT_ADDRESS1 = ""  THEN PATIENT_ADDRESS1 = "[[NP]]";
+244
+245        IF PATIENT_STATE NE "" THEN PATIENT_STATE = "[[VP]]";
+246        IF PATIENT_STATE = ""  THEN PATIENT_STATE = "[[NP]]";
+247
+248        IF PAT_RACE IN ("9" "")  THEN PAT_RACE = "[[NP]]";
+249        ELSE PAT_RACE = "VP";
+250
+251        IF PAT_ETHNICITY_CODE IN (1 2)  THEN PAT_ETHNICITY = "[[VP]]";
+252        IF PAT_ETHNICITY_CODE IN (3 .)  THEN PAT_ETHNICITY = "[[NP]]";
+253
+254        IF PHONE_NUMBER NE ""  THEN PAT_PHONE = "[[VP]]";
+255        IF PHONE_NUMBER =  ""  THEN PAT_PHONE = "[[NP]]";
+256
+257        IF ADDRESS_EMAIL NE "" THEN ADDRESS_EMAIL = "[[VP]]";
+258        IF ADDRESS_EMAIL = ""  THEN ADDRESS_EMAIL = "[[NP]]";
+259
+260        RUN;
+NOTE: DATA WORK.PAT_INFO_B
+
+
+NOTE: There were 5 observations read from the data set WORK.PAT_INFO_RACE.
+NOTE: The data set WORK.PAT_INFO_B has 5 observations and 35 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+261
+262
+263        /*** 4. REORDER PATIENT TABLE TO MATCH FILE SPECS ***/
+264
+265        PROC SQL;
+266        CREATE TABLE PATIENT_INFO AS
+267        SELECT
+268        ASIIS_PAT_ID, PAT_FIRST_NAME, PAT_MIDDLE_NAME, PAT_LAST_NAME, MOTHER_MAIDEN, MO_FIRST_NAME, MO_MIDDLE_NAME, MO_LAST_NAME, PAT_BIRTH_DATE, GENDER,
+269        PATIENT_ADDRESS1, PATIENT_CITY, PATIENT_STATE, PATIENT_CO, PATIENT_ZIP, PAT_RACE, PAT_ETHNICITY, PAT_PHONE, ADDRESS_EMAIL, PAT_LANGUAGE,
+270        ALIAS_FIRST_NAME, ALIAS_MIDDLE_NAME, ALIAS_LAST_NAME, RESP_FIRST_NAME, RESP_MIDDLE_NAME, RESP_LAST_NAME, RESP_RELATION, MULT_BIRTH_INDICATOR, BIRTH_ORDER, BIRTH_STATE,
+271        PROV_LEVEL_STATUS, JURS_LEVEL_STATUS, RECORD_CREATION_DATE, RECORD_UPDATE_DATE
+272        FROM PAT_INFO_B
+273        ORDER BY ASIIS_PAT_ID;
+274        QUIT;
+NOTE: PROC SQL 
+
+NOTE: Table WORK.PATIENT_INFO created, with 5 rows and 34 columns.
+NOTE: PROC SQL statement used.
+275
+276        PROC SORT DATA = PATIENT_INFO NODUPKEY; BY ASIIS_PAT_ID; RUN;
+NOTE: PROC SORT data=WORK.PATIENT_INFO
+
+NOTE: There were 5 observations read from the data set WORK.PATIENT_INFO.
+NOTE: 0 observations with duplicate key values were deleted.
+NOTE: The data set WORK.PATIENT_INFO has 5 observations and 34 variables.
+NOTE: PROC SORT statement used.
+277
+278
+279        /* RECONNECT TO DB */
+280        /* IWEB is assigned in autoexec.sas (mock tables) */
+281
+282        /*** 5.VACCINATION INFORMATION - PULL FROM IWEB.H33_VACCINATION_MASTER ***/
+283
+284        /* NOTES: USE ASIIS_VACC_CODE AND NOT CDC_VACC_CODE. CDC_VACC_CODE IS NOT POPULATED FOR DIRECT DATA ENTRY RECORDS. WILL MERGE WITH ASIIS_VACC_CODE TABLE LATER TO GET
+285        			CVX CODE FOR THE ASSOCIATED ASIIS_VACC_CODE.
+286
+287        		  USE MANU_CODE (MAPPED VALUE) INSTEAD OF MANUFACTURER (FREE TEXT FIELD).
+288
+289        		  NOT SENDING NDC CODE BECAUSE WE ARE PULLING FROM THE VACCINE MASTER TABLE. NDC IS ONLY FOUND IN THE VACCINATION RESERVE TABLE. */
+290
+291
+292        PROC SQL;
+293        CREATE TABLE VACCINE_MASTER_PULL AS
+294        SELECT
+295
+296        A.ASIIS_PAT_ID,
+297        B.ASIIS_PAT_ID_PTR,
+298        B.LAST_IRMS_SYS_ID_TO_UPDATE AS REPORTING_ORG,
+299        "[[EX]]" AS SENDING_ORG,
+300        "[[EX]]" AS RESP_ORG,
+301        B.LAST_IRMS_FAC_ID_TO_UPDATE AS FACILITY,
+302        B.VACCINATOR,
+303        B.ASIIS_VACC_CODE,
+304        "[[EX]]" AS NDC_NUMBER,
+305        DATEPART(B.VACC_DATE) AS VACC_DATE FORMAT YYMMDD10.,
+306        B.MANU_CODE,
+307        B.LOT_NUM,
+308        B.HISTORICAL,
+309        B.ANATOMICAL_ROUTE,
+310        B.ANATOMICAL_SITE,
+311        "[[EX]]" AS EXPIRATION_DATE,
+312        B.CC_VOLUME,
+313        "[[EX]]" AS ORDERING_PROVIDER,
+314        "[[EX]]" AS COMPLETION_STATUS,
+315        B.VFC_ELIGIBLE,
+316        B.FUNDING_SOURCE_ID,
+317        "[[EX]]" AS VIS_IDENTIFY,
+318        "[[EX]]" AS VIS_PUB_DATE,
+319        "[[EX]]" AS VIS_GIVEN_DATE,
+320        DATEPART(B.INSERT_STAMP) AS RECORD_CREATION_DATE FORMAT YYMMDD10.,
+321        "[[EX]]" AS RECORD_UPDATE_DATE
+322
+323        FROM PATIENT_INFO AS A
+324        LEFT JOIN IWEB.H33_VACCINATION_MASTER AS B
+325        ON A.ASIIS_PAT_ID = B.ASIIS_PAT_ID_PTR
+326        WHERE DELETION_DATE = .;
+327        QUIT;
+NOTE: PROC SQL 
+
+NOTE: Table WORK.VACCINE_MASTER_PULL created, with 7 rows and 26 columns.
+NOTE: PROC SQL statement used.
+328
+329        /*** 6.ASSIGN VP / NP STATUS TO APPLICABLE FIELDS ***/
+330
+331        DATA VACCINE_MASTER_B;
+332        SET VACCINE_MASTER_PULL;
+333
+334        IF FACILITY NE "" THEN LAST_IRMS_FAC_ID = "[[VP]]";
+335        IF FACILITY = ""  THEN LAST_IRMS_FAC_ID = "[[NP]]";
+336
+337        IF VACCINATOR NE "" THEN VACCINATOR = "[[VP]]";
+338        IF VACCINATOR = ""  THEN VACCINATOR = "[[NP]]";
+339
+340        IF HISTORICAL = "Y" THEN HISTORICAL_B = "01";
+341        IF HISTORICAL = ""  THEN HISTORICAL_B = "00";
+342
+343        IF CC_VOLUME NE . THEN VOLUME = "[[VP]]";
+344        IF CC_VOLUME = .  THEN VOLUME = "[[NP]]";
+345
+346        IF ASIIS_PAT_ID_PTR = . THEN DELETE;
+347        RUN;
+NOTE: DATA WORK.VACCINE_MASTER_B
+
+
+NOTE: There were 7 observations read from the data set WORK.VACCINE_MASTER_PULL.
+NOTE: The data set WORK.VACCINE_MASTER_B has 6 observations and 29 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+348
+349
+350        /* RECONNECT TO DB */
+351        /* IWEB is assigned in autoexec.sas (mock tables) */
+352
+353        /*** 7. UPDATE APPLICABLE MAPPED VALUES TO MATCH CDC TABLES ***/
+354
+355        /* ASIIS_VACC_CODE TO CVX_CODE */
+356
+357        PROC SQL;
+358        CREATE TABLE VACCINE_MASTER_CVX AS
+359        SELECT A.*, B.BEST_CDC_CODE AS CVX_CODE
+360        FROM VACCINE_MASTER_B AS A
+361        LEFT JOIN IWEB.H33_ASIIS_VACC_CODE AS B
+362        ON A.ASIIS_VACC_CODE = B.ASIIS_VACC_CODE;
+363        QUIT;
+NOTE: PROC SQL 
+
+NOTE: Table WORK.VACCINE_MASTER_CVX created, with 6 rows and 30 columns.
+NOTE: PROC SQL statement used.
+364
+365        /*ADMIN ROUTE AND ADMIN SITE HL7 MAPPING CODES */
+366
+367        /* CHECK FREQUENCY OF VACCINATION ROUTE: PROC FREQ DATA = VACCINE_MASTER_B; TABLES ANATOMICAL_ROUTE; RUN;*/
+368
+369        DATA VACCINE_ROUTE;
+370        SET VACCINE_MASTER_CVX;
+371
+372        IF ANATOMICAL_ROUTE = "INTRADERMAL" 		THEN ANATOMICAL_ROUTE = "ID";
+373        IF ANATOMICAL_ROUTE = "INTRAMUSCULAR" 		THEN ANATOMICAL_ROUTE = "IM";
+374        IF ANATOMICAL_ROUTE = "NASAL" 				THEN ANATOMICAL_ROUTE = "NS";
+375        IF ANATOMICAL_ROUTE = "INTRAVENOUS" 		THEN ANATOMICAL_ROUTE = "IV";
+376        IF ANATOMICAL_ROUTE = "ORAL" 				THEN ANATOMICAL_ROUTE = "PO";
+377        IF ANATOMICAL_ROUTE = "SUBCUTANEOUS" 		THEN ANATOMICAL_ROUTE = "SC";
+378        IF ANATOMICAL_ROUTE = "TRANSDERMAL" 		THEN ANATOMICAL_ROUTE = "TD";
+379
+380        IF ANATOMICAL_ROUTE = "" 					THEN ANATOMICAL_ROUTE = "";
+381
+382        IF ANATOMICAL_ROUTE NOT IN ("ID" "IM" "NS" "IV" "PO" "SC" "TD" "") THEN ANATOMICAL_ROUTE = "OTH";
+383
+384        RUN;
+NOTE: DATA WORK.VACCINE_ROUTE
+
+
+NOTE: There were 6 observations read from the data set WORK.VACCINE_MASTER_CVX.
+NOTE: The data set WORK.VACCINE_ROUTE has 6 observations and 30 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+385
+386        /* CONFIRM FREQUENCY OF VACCINATION ROUTE IS THE SAME WITH UPDATED ROUTE VALUES: PROC FREQ DATA = VACCINE_ROUTE; TABLES ANATOMICAL_ROUTE; RUN;*/
+387
+388
+389        /* CHECK FREQUENCY OF VACCINATION SITE TYPE: PROC FREQ DATA = VACCINE_MASTER_B; TABLES ANATOMICAL_SITE; RUN;*/
+390
+391        /* NOTES: NOT ALL SITE VALUES NEED TO BE UPDATED, SOME ARE STORED CORRECTLY IN THE DATABASE */
+392        DATA VACCINE_SITE;
+393        SET VACCINE_ROUTE;
+394
+395        IF ANATOMICAL_SITE = "LEFT_THIGH" 			THEN ANATOMICAL_SITE = "LT";
+396        IF ANATOMICAL_SITE = "LEFT_ARM" 			THEN ANATOMICAL_SITE = "LA";
+397        /*IF ANATOMICAL_SITE = "" 					THEN ANATOMICAL_SITE = "LD";*/
+398        IF ANATOMICAL_SITE = "LEFT_GLUTEUS" 		THEN ANATOMICAL_SITE = "LG";
+399        /*IF ANATOMICAL_SITE = "" 					THEN ANATOMICAL_SITE = "LVL";
+400        IF ANATOMICAL_SITE = "" 					THEN ANATOMICAL_SITE = "LLFA";*/
+401        IF ANATOMICAL_SITE = "RIGHT_THIGH" 			THEN ANATOMICAL_SITE = "RT";
+402        IF ANATOMICAL_SITE = "RIGHT_ARM" 			THEN ANATOMICAL_SITE = "RA";
+403        /*IF ANATOMICAL_SITE = "" 					THEN ANATOMICAL_SITE = "RD";*/
+404        IF ANATOMICAL_SITE = "RIGHT_GLUTEUS" 		THEN ANATOMICAL_SITE = "RG";
+405        /*IF ANATOMICAL_SITE = "" 					THEN ANATOMICAL_SITE = "RVL";
+406        IF ANATOMICAL_SITE = "" 					THEN ANATOMICAL_SITE = "RLFA";*/
+407
+408        IF ANATOMICAL_SITE = "" 					THEN ANATOMICAL_SITE = "";
+409
+410        RUN;
+NOTE: DATA WORK.VACCINE_SITE
+
+
+NOTE: There were 6 observations read from the data set WORK.VACCINE_ROUTE.
+NOTE: The data set WORK.VACCINE_SITE has 6 observations and 30 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+411
+412        /* CONFIRM FREQUENCY OF VACCINATION SITE TYPE IS THE SAME WITH UPDATED SITE TYPE VALUES: PROC FREQ DATA = VACCINE_SITE; TABLES ANATOMICAL_SITE; RUN;*/
+413
+414
+415        /* VFC ELIGIBILITY AND FUNDING SOURCE HL7 MAPPING CODES */
+416
+417        PROC SQL;
+418        CREATE TABLE VACCINE_MASTER_VFC AS
+419        SELECT A.*, B.HL7_CODE AS DOSE_ELIGIBILITY
+420        FROM VACCINE_SITE AS A
+421        LEFT JOIN IWEB.H33_ELIGIBILITY_CATEGORIES AS B
+422        ON A.VFC_ELIGIBLE = B.INTERNAL_CODE;
+423        QUIT;
+NOTE: PROC SQL 
+
+NOTE: Table WORK.VACCINE_MASTER_VFC created, with 18 rows and 31 columns.
+NOTE: PROC SQL statement used.
+424
+425        PROC SQL;
+426        CREATE TABLE VACCINE_MASTER_FS AS
+427        SELECT A.*, B.HL7_CODE AS FUNDING_SOURCE
+428        FROM VACCINE_MASTER_VFC AS A
+429        LEFT JOIN IWEB.H33_VACCINE_FUNDING_SOURCE AS B
+430        ON A.FUNDING_SOURCE_ID = B.FUNDING_SOURCE_ID;
+431        QUIT;
+NOTE: PROC SQL 
+
+NOTE: Table WORK.VACCINE_MASTER_FS created, with 18 rows and 32 columns.
+NOTE: PROC SQL statement used.
+432
+433
+434        /*** 8.CREATE VAX ID: CONCAT ASIIS_PAT_ID_PTR + CVX CODE + VACC_DATE ***/
+435
+436        DATA VAX_ID;
+437        SET VACCINE_MASTER_FS;
+438        VAX_ID = CAT("TN",ASIIS_PAT_ID_PTR,CVX_CODE,VACC_DATE);
+439        RUN;
+NOTE: DATA WORK.VAX_ID
+
+
+NOTE: There were 18 observations read from the data set WORK.VACCINE_MASTER_FS.
+NOTE: The data set WORK.VAX_ID has 18 observations and 33 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+440
+441        /* CONFIRM UNIQUE VAX ID VALUE BY CHECKING FOR DUPLICATES (DECREASE IN NUMBER OF OBSERVATIONS) */
+442
+443        PROC SORT DATA = VAX_ID NODUPKEY; BY VAX_ID; RUN;
+NOTE: PROC SORT data=WORK.VAX_ID
+
+NOTE: There were 18 observations read from the data set WORK.VAX_ID.
+NOTE: 13 observations with duplicate key values were deleted.
+NOTE: The data set WORK.VAX_ID has 5 observations and 33 variables.
+NOTE: PROC SORT statement used.
+444
+445
+446        /*** 9. REORDER VACCINATION TABLE TO MATCH SPECS ***/
+447
+448        PROC SQL;
+449        CREATE TABLE VACCINE_MASTER AS
+450        SELECT ASIIS_PAT_ID, VAX_ID AS VACCINATION_EVENT_ID, REPORTING_ORG, SENDING_ORG, RESP_ORG, FACILITY, VACCINATOR, CVX_CODE, NDC_NUMBER, VACC_DATE,
+451        	MANU_CODE, LOT_NUM, HISTORICAL_B AS HISTORICAL, ANATOMICAL_ROUTE, ANATOMICAL_SITE, EXPIRATION_DATE, VOLUME, ORDERING_PROVIDER, COMPLETION_STATUS,
+452        	DOSE_ELIGIBILITY, FUNDING_SOURCE, VIS_IDENTIFY, VIS_PUB_DATE, VIS_GIVEN_DATE, RECORD_CREATION_DATE, RECORD_UPDATE_DATE
+453        FROM VAX_ID
+454        ORDER BY ASIIS_PAT_ID;
+455        QUIT;
+NOTE: PROC SQL 
+
+NOTE: Table WORK.VACCINE_MASTER created, with 5 rows and 26 columns.
+NOTE: PROC SQL statement used.
+456
+457
+458        /*** 10A. LIMIT OUTPUT FOR UPLOAD TESTING ***/
+459
+460        DATA VACCINE_MASTER_TEST;
+461        SET VACCINE_MASTER (OBS = 10);
+462        RUN;
+NOTE: DATA WORK.VACCINE_MASTER_TEST
+
+
+NOTE: There were 5 observations read from the data set WORK.VACCINE_MASTER.
+NOTE: The data set WORK.VACCINE_MASTER_TEST has 5 observations and 26 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+463
+464        DATA PATIENT_INFO_TEST;
+465        SET PATIENT_INFO (OBS = 10);
+466        RUN;
+NOTE: DATA WORK.PATIENT_INFO_TEST
+
+
+NOTE: There were 5 observations read from the data set WORK.PATIENT_INFO.
+NOTE: The data set WORK.PATIENT_INFO_TEST has 5 observations and 34 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+467
+468        PROC EXPORT DATA = PATIENT_INFO_TEST OUTFILE = "patientFile test.TXT" DBMS = TAB; RUN;
+NOTE: PROC EXPORT data=WORK.PATIENT_INFO_TEST outfile=patientFile test.TXT
+
+5 records created in patientFile test.TXT from WORK.PATIENT_INFO_TEST.
+NOTE: "patientFile test.TXT" file was successfully created.
+469
+470        PROC EXPORT DATA = VACCINE_MASTER_TEST OUTFILE = "immunizationFile test.TXT" DBMS = TAB; RUN;
+NOTE: PROC EXPORT data=WORK.VACCINE_MASTER_TEST outfile=immunizationFile test.TXT
+
+5 records created in immunizationFile test.TXT from WORK.VACCINE_MASTER_TEST.
+NOTE: "immunizationFile test.TXT" file was successfully created.
+471
+472
+473        /*** 10B. OUTPUT FULL TEXT FILES - FORMAT OF FILE NAMES FOLLOWS DAR GUIDE ***/
+474
+475        /* PATIENT FILE */
+476        PROC EXPORT DATA = PATIENT_INFO OUTFILE = "patientFile.TXT" DBMS = TAB; RUN;
+NOTE: PROC EXPORT data=WORK.PATIENT_INFO outfile=patientFile.TXT
+
+5 records created in patientFile.TXT from WORK.PATIENT_INFO.
+NOTE: "patientFile.TXT" file was successfully created.
+477
+478        /* VACCINATION FILE */
+479        PROC EXPORT DATA = VACCINE_MASTER OUTFILE = "immunizationFile.TXT" DBMS = TAB; RUN;
+NOTE: PROC EXPORT data=WORK.VACCINE_MASTER outfile=immunizationFile.TXT
+
+5 records created in immunizationFile.TXT from WORK.VACCINE_MASTER.
+NOTE: "immunizationFile.TXT" file was successfully created.
