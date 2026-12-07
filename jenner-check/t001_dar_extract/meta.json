@@ -1,0 +1,7 @@
+{
+  "bundle": "t001_dar_extract",
+  "source_file": "Topic/DAR Script for AIRA.sas",
+  "source_blob_sha": "0d049ae9fd3eb7323a7c0e69f984e6f8b19aa0fd",
+  "source_commit": "35851130efaf703527d224e85712b144cb405da0",
+  "notes": "DAR patient + vaccination extract. IWEB Oracle libname replaced by small made-up tables in autoexec.sas; EXPORT paths made relative; analysis logic unchanged."
+}

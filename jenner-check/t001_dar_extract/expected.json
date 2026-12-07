@@ -1,0 +1,21 @@
+{
+  "_captured_at": "2026-12-07T05:30:45.879242Z",
+  "_captured_run_id": "r_22022a7c162b4854b40c172a1f715177",
+  "status": "ok",
+  "exit_code": 1,
+  "log_contains": [
+    "NOTE: Table WORK.VACCINE_MASTER created, with 5 rows and 26 columns.",
+    "NOTE: 13 observations with duplicate key values were deleted.",
+    "NOTE: \"patientFile.TXT\" file was successfully created."
+  ],
+  "log_does_not_contain": [
+    "ERROR:",
+    "[JENNER-ERROR"
+  ],
+  "diagnostics": {
+    "parse_warnings": [],
+    "runtime_warnings": [
+      "The variable _LABEL_ in the DROP, KEEP, or RENAME list has never been referenced."
+    ]
+  }
+}
